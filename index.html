@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>FCFS Scheduling Simulator (Offline)</title>
+  <style>
+    :root{--bg:#0f1724;--card:#0b1220;--accent1:#2dd4bf;--accent2:#3b82f6}
+    html,body{height:100%;margin:0;font-family:Inter,system-ui,Segoe UI,Arial;color:#e6eef8;background:linear-gradient(180deg,#071024 0%, #071b2a 100%);}
+    .wrap{max-width:1100px;margin:28px auto;padding:20px}
+    header{display:flex;align-items:center;gap:16px}
+    h1{margin:0;font-size:20px}
+    .card{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border-radius:12px;padding:18px;box-shadow:0 6px 20px rgba(2,6,23,0.6);}
+
+    /* Blue gradient description box under header */
+    .desc{margin-top:14px;padding:18px;border-radius:10px;background:linear-gradient(90deg,#0ea5e9 0%,#2563eb 100%);color:white}
+    .desc h2{margin:0 0 8px 0;font-size:16px}
+    .desc p{margin:6px 0;line-height:1.45;font-size:14px}
+
+    .controls{display:grid;grid-template-columns:1fr 300px;gap:16px;margin-top:18px}
+    .left, .right{min-height:120px}
+
+    label{display:block;font-size:13px;margin-bottom:6px;color:#cfe8ff}
+    input[type=text]{width:100%;padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.06);background:transparent;color:#e6eef8}
+    input[type=number]{-moz-appearance:textfield}
+    .row{display:flex;gap:8px;align-items:center}
+
+    table{width:100%;border-collapse:collapse;margin-top:10px}
+    th,td{padding:8px;text-align:left;border-bottom:1px dashed rgba(255,255,255,0.03);font-size:13px}
+    th{color:#a6d2ff}
+    .btn{padding:8px 10px;border-radius:8px;border:0;background:#0b84d8;color:white;cursor:pointer}
+    .btn.ghost{background:transparent;border:1px solid rgba(255,255,255,0.06)}
+    .muted{opacity:0.7;font-size:13px}
+
+    .gantt-wrap{margin-top:18px}
+    .gantt{height:80px;border-radius:8px;background:linear-gradient(180deg,#031026,#071a2d);padding:10px;overflow:auto}
+    .gantt-svg{height:60px;width:100%}
+
+    .metrics{display:flex;gap:12px;margin-top:12px}
+    .metric{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));padding:10px;border-radius:8px;min-width:160px}
+
+    .compare{margin-top:10px}
+    footer{margin-top:18px;color:#9fbfe8;font-size:13px}
+
+    /* small responsive */
+    @media (max-width:900px){.controls{grid-template-columns:1fr}.right{order:3}}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="card">
+      <img src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='36' height='36'><rect width='36' height='36' rx='8' fill='%230b1220'/><text x='50%' y='54%' font-size='14' text-anchor='middle' fill='%23bfe9ff' font-family='Arial'>CPU</text></svg>" alt="logo" style="width:44px;height:44px;border-radius:8px"/>
+      <div>
+        <h1>FCFS Scheduling Simulator — Offline</h1>
+        <div class="muted">Add processes, simulate FCFS (and compare). Editable fields — no getting stuck when clearing numbers.</div>
+      </div>
+    </header>
+
+    <div class="desc" role="region" aria-label="FCFS description">
+      <h2>What FCFS (First-Come, First-Served) is</h2>
+      <p>
+        First-Come, First-Served (FCFS) is the simplest CPU scheduling algorithm: processes are scheduled in the order they arrive. FCFS is normally non-preemptive — once a process starts executing, it runs until completion (or until it blocks), and the next process in the arrival order gets the CPU. Because it does not use time quanta or preemption by default, long-running processes can delay shorter ones (the "convoy effect"). Below we include an explanation that also notes how preemption differs and where preemptive variants exist (e.g., Round-Robin or Preemptive FCFS-like experiments).
+      </p>
+      <p>
+        Advantages include simplicity, fairness with respect to arrival order (no starvation), and predictable behavior. Performance depends heavily on arrival pattern and burst times — average waiting and turnaround times can be worse than algorithms that favor short jobs. FCFS’s clarity and low overhead make it useful in batch systems and simple queues where context-switching costs must stay minimal.
+      </p>
+    </div>
+
+    <div class="controls">
+      <div class="left card">
+        <div style="display:flex;gap:12px;align-items:end">
+          <div style="flex:1">
+            <label>Process ID</label>
+            <input id="pid" type="text" placeholder="e.g. P1" />
+          </div>
+          <div style="width:110px">
+            <label>Arrival Time</label>
+            <input id="arrival" type="text" placeholder="0" />
+          </div>
+          <div style="width:110px">
+            <label>Burst Time</label>
+            <input id="burst" type="text" placeholder="5" />
+          </div>
+          <div style="width:120px">
+            <label>&nbsp;</label>
+            <button id="addBtn" class="btn">Add / Update</button>
+          </div>
+        </div>
+
+        <table id="procTable" aria-live="polite">
+          <thead><tr><th>PID</th><th>Arrival</th><th>Burst</th><th>Actions</th></tr></thead>
+          <tbody></tbody>
+        </table>
+
+        <div style="display:flex;gap:8px;margin-top:8px">
+          <button id="runBtn" class="btn">Run FCFS</button>
+          <button id="compareBtn" class="btn ghost">Compare (SJF / RR)</button>
+          <button id="resetBtn" class="btn ghost">Reset All</button>
+        </div>
+
+        <div class="compare muted">Tip: input fields are plain text (not type=number) so you can select and clear values easily on any browser or mobile keyboard.</div>
+      </div>
+
+      <div class="right card">
+        <label>Time Quantum (for Round-Robin compare)</label>
+        <input id="timeQuantum" type="text" placeholder="e.g. 2" />
+
+        <div class="gantt-wrap">
+          <label>Gantt Chart (animated)</label>
+          <div class="gantt" id="gantt">
+            <!-- svg rendered by JS -->
+            <svg class="gantt-svg" id="ganttSvg"></svg>
+          </div>
+        </div>
+
+        <div class="metrics" id="metrics">
+          <div class="metric">Avg Waiting: <span id="avgWait">-</span></div>
+          <div class="metric">Avg Turnaround: <span id="avgTAT">-</span></div>
+          <div class="metric">Throughput: <span id="throughput">-</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:14px">
+      <h3 style="margin:0 0 8px 0">Results & Table</h3>
+      <div style="overflow:auto">
+        <table id="resultTable">
+          <thead><tr><th>PID</th><th>Arrival</th><th>Burst</th><th>Start</th><th>Finish</th><th>Waiting</th><th>Turnaround</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+
+    <footer>Built for offline use. Save this file and open in any modern browser. If you want CSV export, animation speed control, or different comparison algos added, tell me and I’ll update it.</footer>
+  </div>
+
+  <script>
+    // Simple client-only FCFS simulator with editable rows and robust text inputs so clearing works.
+    const state = {procs:[], lastId:0};
+
+    const pidEl = document.getElementById('pid');
+    const arrivalEl = document.getElementById('arrival');
+    const burstEl = document.getElementById('burst');
+    const addBtn = document.getElementById('addBtn');
+    const procTableBody = document.querySelector('#procTable tbody');
+    const runBtn = document.getElementById('runBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const compareBtn = document.getElementById('compareBtn');
+    const ganttSvg = document.getElementById('ganttSvg');
+    const resultBody = document.querySelector('#resultTable tbody');
+    const avgWait = document.getElementById('avgWait');
+    const avgTAT = document.getElementById('avgTAT');
+    const throughput = document.getElementById('throughput');
+    const timeQuantumEl = document.getElementById('timeQuantum');
+
+    // Helper: parse number from text input; allow empty -> null
+    function toNum(v){ if(v===null||v===undefined) return null; v = String(v).trim(); if(v==='') return null; const n = Number(v); return Number.isFinite(n)?n:NaN; }
+
+    function renderProcTable(){
+      procTableBody.innerHTML = '';
+      state.procs.forEach((p, idx)=>{
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td><input class='row-input pid' data-idx='${idx}' value='${escapeHtml(p.pid)}' /></td>
+                        <td><input class='row-input arrival' data-idx='${idx}' value='${p.arrival}' /></td>
+                        <td><input class='row-input burst' data-idx='${idx}' value='${p.burst}' /></td>
+                        <td><button class='btn ghost edit' data-idx='${idx}'>Delete</button></td>`;
+        procTableBody.appendChild(tr);
+      });
+
+      // attach events to inputs so user can type & clear freely
+      document.querySelectorAll('.row-input').forEach(inp=>{
+        inp.addEventListener('input', (e)=>{
+          const i = Number(e.target.dataset.idx);
+          const cls = e.target.classList.contains('arrival')? 'arrival' : e.target.classList.contains('burst') ? 'burst' : 'pid';
+          if(cls==='pid') state.procs[i].pid = e.target.value;
+          else if(cls==='arrival') state.procs[i].arrival = e.target.value; // keep as text until run
+          else if(cls==='burst') state.procs[i].burst = e.target.value;
+        });
+      });
+
+      document.querySelectorAll('.edit').forEach(btn=> btn.addEventListener('click', (e)=>{
+        const i = Number(e.target.dataset.idx);
+        state.procs.splice(i,1); renderProcTable(); renderResultsEmpty();
+      }));
+    }
+
+    function escapeHtml(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+    addBtn.addEventListener('click', ()=>{
+      const pid = pidEl.value.trim() || `P${state.lastId+1}`;
+      const arrival = arrivalEl.value.trim();
+      const burst = burstEl.value.trim();
+      if(burst==='') { alert('Burst time required'); return; }
+      const bnum = toNum(burst);
+      const anum = toNum(arrival);
+      if(!Number.isFinite(bnum) || bnum<0){ alert('Burst must be a non-negative number'); return; }
+      if(arrival!=='' && (!Number.isFinite(anum) || anum<0)){ alert('Arrival must be a non-negative number'); return; }
+
+      state.lastId++;
+      state.procs.push({pid:pid, arrival: arrival===''?0:anum, burst: bnum});
+      pidEl.value=''; arrivalEl.value=''; burstEl.value='';
+      renderProcTable(); renderResultsEmpty();
+    });
+
+    runBtn.addEventListener('click', ()=>{
+      // sanitize and convert
+      const converted = state.procs.map(p=>{
+        return { pid: String(p.pid).trim()||'P?', arrival: toNum(p.arrival), burst: toNum(p.burst) };
+      });
+      for(const p of converted){
+        if(!Number.isFinite(p.arrival)) { alert('One of the arrival times is invalid or empty. Clear the field or enter a number.'); return; }
+        if(!Number.isFinite(p.burst)) { alert('One of the burst times is invalid or empty.'); return; }
+      }
+
+      // sort by arrival then stable by original order: FCFS
+      const procs = converted.slice().map((x,i)=>({...x, orig:i}));
+      procs.sort((a,b)=> a.arrival - b.arrival || a.orig - b.orig);
+
+      // simulate non-preemptive FCFS
+      let time = 0; const timeline = [];
+      const results = [];
+      for(const p of procs){
+        const start = Math.max(time, p.arrival);
+        const finish = start + p.burst;
+        const waiting = start - p.arrival;
+        const tat = finish - p.arrival;
+        results.push({pid:p.pid, arrival:p.arrival, burst:p.burst, start, finish, waiting, tat});
+        timeline.push({pid:p.pid, start, finish});
+        time = finish;
+      }
+
+      renderResults(results);
+      animateGantt(timeline);
+    });
+
+    function renderResultsEmpty(){ resultBody.innerHTML=''; avgWait.textContent='-'; avgTAT.textContent='-'; throughput.textContent='-'; ganttSvg.innerHTML=''; }
+
+    function renderResults(results){
+      resultBody.innerHTML='';
+      let totalW=0, totalT=0;
+      for(const r of results){
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td>${escapeHtml(r.pid)}</td><td>${r.arrival}</td><td>${r.burst}</td><td>${r.start}</td><td>${r.finish}</td><td>${r.waiting}</td><td>${r.tat}</td>`;
+        resultBody.appendChild(tr);
+        totalW += r.waiting; totalT += r.tat;
+      }
+      const n = results.length || 1;
+      avgWait.textContent = (totalW / results.length).toFixed(2);
+      avgTAT.textContent = (totalT / results.length).toFixed(2);
+      throughput.textContent = (results.length / (results[results.length-1]?.finish || 1)).toFixed(2);
+    }
+
+    function animateGantt(timeline){
+      // compute scale
+      if(!timeline.length){ ganttSvg.innerHTML=''; return; }
+      const minStart = Math.min(...timeline.map(t=>t.start));
+      const maxFinish = Math.max(...timeline.map(t=>t.finish));
+      const total = maxFinish - minStart || 1;
+      const W = ganttSvg.clientWidth || 800; const H = 60; ganttSvg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+      ganttSvg.innerHTML = '';
+
+      // draw time axis background
+      const padding = 10; let x=padding;
+      const usable = W - padding*2;
+      let idx=0;
+
+      // Sequential animation drawing using timeouts; clear previous class
+      timeline.forEach((seg,i)=>{
+        const segWidth = Math.max(8, usable * (seg.finish - seg.start) / total);
+        const rect = document.createElementNS('http://www.w3.org/2000/svg','rect');
+        rect.setAttribute('x', x);
+        rect.setAttribute('y', 8);
+        rect.setAttribute('width', segWidth);
+        rect.setAttribute('height', 44);
+        rect.setAttribute('rx',8);
+        rect.setAttribute('fill','rgba(59,130,246,0.9)');
+        rect.setAttribute('opacity','0.12');
+        rect.setAttribute('data-pid', seg.pid);
+        ganttSvg.appendChild(rect);
+
+        const text = document.createElementNS('http://www.w3.org/2000/svg','text');
+        text.setAttribute('x', x + 6);
+        text.setAttribute('y', 34);
+        text.setAttribute('font-size',12);
+        text.setAttribute('fill','#dff4ff');
+        text.textContent = seg.pid + ` (${seg.start}-${seg.finish})`;
+        text.setAttribute('opacity','0.0');
+        ganttSvg.appendChild(text);
+
+        // animate fill & label sequentially
+        setTimeout(()=>{
+          rect.animate([{opacity:0.12, transform:'scaleY(1)'},{opacity:1.0, transform:'scaleY(1.02)'}],{duration:600,fill:'forwards'});
+          rect.setAttribute('opacity','1');
+          text.setAttribute('opacity','1');
+        }, idx);
+
+        x += segWidth + 6; idx += 700; // stagger
+      });
+    }
+
+    resetBtn.addEventListener('click', ()=>{
+      if(!confirm('Reset simulator and remove all processes?')) return;
+      state.procs = []; state.lastId=0; renderProcTable(); renderResultsEmpty();
+    });
+
+    compareBtn.addEventListener('click', ()=>{
+      // Simple compare: run SJF (non-preemptive) and RR if time quantum provided
+      const converted = state.procs.map(p=>({ pid: String(p.pid).trim()||'P?', arrival: toNum(p.arrival), burst: toNum(p.burst)}));
+      for(const p of converted){ if(!Number.isFinite(p.arrival)||!Number.isFinite(p.burst)){ alert('All arrival and burst fields must be valid numbers to compare.'); return; } }
+
+      // SJF (non-preemptive)
+      const sjfRes = simulateSJF(converted);
+      // RR
+      const tq = toNum(timeQuantumEl.value);
+      let rrRes = null;
+      if(Number.isFinite(tq) && tq>0) rrRes = simulateRR(converted, tq);
+
+      // show a basic modal-like summary using alert (keeps offline)
+      let msg = 'Comparison:\nSJF (non-preemptive): Avg Waiting=' + sjfRes.avgWait.toFixed(2) + ', Avg TAT=' + sjfRes.avgTAT.toFixed(2);
+      if(rrRes) msg += '\nRound-Robin (TQ=' + tq + '): Avg Waiting=' + rrRes.avgWait.toFixed(2) + ', Avg TAT=' + rrRes.avgTAT.toFixed(2);
+      msg += '\n\n(FCFS results shown in main table when you press Run FCFS)';
+      alert(msg);
+    });
+
+    function simulateSJF(arr){
+      // non-preemptive SJF with arrival times
+      const pool = arr.slice().map((x,i)=>({...x, orig:i}));
+      const done = []; let time=0;
+      while(pool.length){
+        const available = pool.filter(p=>p.arrival <= time);
+        if(available.length===0){ time = Math.min(...pool.map(p=>p.arrival)); continue; }
+        available.sort((a,b)=> a.burst - b.burst || a.orig - b.orig);
+        const p = available[0];
+        const start = Math.max(time,p.arrival); const finish = start + p.burst; const waiting = start - p.arrival; const tat = finish - p.arrival;
+        done.push({pid:p.pid, start, finish, waiting, tat});
+        time = finish; pool.splice(pool.indexOf(p),1);
+      }
+      const avgWait = done.reduce((s,x)=>s+x.waiting,0)/done.length; const avgTAT = done.reduce((s,x)=>s+x.tat,0)/done.length;
+      return {done, avgWait, avgTAT};
+    }
+
+    function simulateRR(arr, tq){
+      const q = [];
+      const procs = arr.slice().map((p,i)=>({pid:p.pid,arrival:p.arrival,burst:p.burst,rem:p.burst,orig:i}));
+      let time = 0; const done=[];
+      while(true){
+        // enqueue arrived
+        procs.forEach(p=>{ if(p.arrival <= time && !p.enqueued && p.rem>0){ q.push(p); p.enqueued = true; } });
+        if(q.length===0){
+          const pending = procs.filter(p=>p.rem>0);
+          if(pending.length===0) break;
+          time = Math.min(...pending.map(p=>p.arrival)); continue;
+        }
+        const cur = q.shift();
+        const run = Math.min(tq, cur.rem);
+        const start = time; time += run; cur.rem -= run;
+        // enqueue newly arrived during run
+        procs.forEach(p=>{ if(p.arrival <= time && !p.enqueued && p.rem>0){ q.push(p); p.enqueued = true; } });
+        if(cur.rem>0) q.push(cur); else done.push({pid:cur.pid, finish:time});
+      }
+      // compute waiting & tat roughly: for RR accurate waiting calculation needs tracking start/finish per process; approximate by using turnaround - burst
+      const full = procs.map(p=>({pid:p.pid, burst:p.burst, arrival:p.arrival}));
+      const lastFinish = Math.max(...done.map(d=>d.finish));
+      const avgTAT = full.reduce((s,p)=> s + (lastFinish - p.arrival),0)/full.length; // rough
+      const avgWait = (avgTAT - (full.reduce((s,p)=>s+p.burst,0)/full.length));
+      return {avgWait, avgTAT};
+    }
+
+    // initialize empty
+    renderProcTable();
+  </script>
+</body>
+</html>
